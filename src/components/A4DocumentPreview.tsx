@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { Printer, Download, X } from 'lucide-react';
+import { Printer, Download, X, Receipt } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { CompanySettings, Invoice, Quotation } from '../types';
 import { formatCurrency, formatDate } from '../utils/format';
+import { printThermal80mm } from '../utils/thermalPrint';
 
 interface A4DocumentPreviewProps {
   type: 'invoice' | 'quotation';
@@ -345,6 +346,12 @@ const SheetContent: React.FC<SheetContentProps> = ({
   );
 };
 
+const WhatsAppIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.531.078-1.203.109-1.938-.125-.453-.141-1.031-.328-1.766-.656-3.094-1.344-5.109-4.469-5.266-4.672-.156-.203-1.266-1.688-1.266-3.219s.797-2.281 1.078-2.594c.281-.313.609-.391.813-.391.203 0 .406 0 .578.016.188.016.438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.016.547-.109.203-.156.344-.313.516-.156.188-.328.406-.469.547-.156.156-.328.328-.141.656.188.328.828 1.359 1.781 2.203 1.219 1.094 2.25 1.438 2.578 1.594.328.156.516.141.703-.078.188-.219.813-.953 1.031-1.281.219-.328.438-.266.734-.156.297.109 1.891.891 2.219 1.047.328.156.547.234.625.375.078.141.078.813-.172 1.516z" />
+  </svg>
+);
+
 export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
   type,
   document,
@@ -353,53 +360,105 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
 }) => {
   const pdfSheetRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const isInvoice = type === 'invoice';
   const docNumber = isInvoice
     ? (document as Invoice).invoiceNumber
     : (document as Quotation).quotationNumber;
 
-  const handlePrint = () => {
+  const handlePrintA4 = () => {
     window.print();
   };
 
-  const handleDownloadPdf = async () => {
-    if (!pdfSheetRef.current) return;
-    setDownloading(true);
-    try {
-      const canvas = await html2canvas(pdfSheetRef.current, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: '#FFFFFF',
-        width: 794,
-        windowWidth: 1024,
-      });
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-      const pageWidth = pdf.internal.pageSize.getWidth(); // 210mm
-      const pageHeight = pdf.internal.pageSize.getHeight(); // 297mm
-      const imgHeight = (canvas.height * pageWidth) / canvas.width;
+  const handlePrint80mm = () => {
+    printThermal80mm(type, document, settings);
+  };
 
-      let heightLeft = imgHeight;
-      let position = 0;
+  const buildPdf = async () => {
+    if (!pdfSheetRef.current) return null;
+    const canvas = await html2canvas(pdfSheetRef.current, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: '#FFFFFF',
+      width: 794,
+      windowWidth: 1024,
+    });
+    const imgData = canvas.toDataURL('image/png');
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+    });
+    const pageWidth = pdf.internal.pageSize.getWidth(); // 210mm
+    const pageHeight = pdf.internal.pageSize.getHeight(); // 297mm
+    const imgHeight = (canvas.height * pageWidth) / canvas.width;
 
+    let heightLeft = imgHeight;
+    let position = 0;
+
+    pdf.addImage(imgData, 'PNG', 0, position, pageWidth, imgHeight);
+    heightLeft -= pageHeight;
+
+    while (heightLeft > 1) {
+      position = heightLeft - imgHeight;
+      pdf.addPage();
       pdf.addImage(imgData, 'PNG', 0, position, pageWidth, imgHeight);
       heightLeft -= pageHeight;
+    }
+    return pdf;
+  };
 
-      while (heightLeft > 1) {
-        position = heightLeft - imgHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, 'PNG', 0, position, pageWidth, imgHeight);
-        heightLeft -= pageHeight;
+  const handleDownloadPdf = async () => {
+    setDownloading(true);
+    try {
+      const pdf = await buildPdf();
+      if (pdf) {
+        pdf.save(`${docNumber || type}.pdf`);
       }
-
-      pdf.save(`${docNumber || type}.pdf`);
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const handleWhatsAppShare = async () => {
+    setSharing(true);
+    try {
+      const pdf = await buildPdf();
+      if (!pdf) return;
+      const fileName = `${docNumber || type}.pdf`;
+      const blob = pdf.output('blob');
+      const file = new File([blob], fileName, { type: 'application/pdf' });
+
+      const summaryText = `${settings.companyName || 'Bill iT'} - ${
+        isInvoice ? 'Invoice' : 'Quotation'
+      } ${docNumber}\nCustomer: ${document.customerName || 'Walk-in'}\nDate: ${formatDate(
+        document.date
+      )}\nTotal: ${formatCurrency(document.grandTotal)}`;
+
+      if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: fileName,
+          text: summaryText,
+        });
+        return;
+      }
+
+      // Desktop / unsupported browser fallback: download PDF & open WhatsApp
+      pdf.save(fileName);
+      const rawPhone = (document.customerPhone || '').replace(/[^\d]/g, '');
+      const waPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+      const waUrl = waPhone
+        ? `https://wa.me/${waPhone}?text=${encodeURIComponent(summaryText)}`
+        : `https://wa.me/?text=${encodeURIComponent(summaryText)}`;
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        console.error('WhatsApp share failed:', err);
+      }
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -413,20 +472,40 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
           </div>
           <div className="text-[12px] sm:text-[13px] text-[#737D75] tabular-nums">{docNumber}</div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handlePrint}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] border border-[#E5EAE6] bg-[#FFFFFF] text-[#202923] hover:bg-[#F8FAF9] text-[12.5px] sm:text-[13px] font-medium cursor-pointer"
+            onClick={handlePrint80mm}
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[5px] border border-[#E5EAE6] bg-[#FFFFFF] text-[#202923] hover:bg-[#F8FAF9] text-[12.5px] sm:text-[13px] font-medium cursor-pointer"
+            title="Print 80mm Thermal Receipt"
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            80mm Print
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintA4}
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[5px] border border-[#E5EAE6] bg-[#FFFFFF] text-[#202923] hover:bg-[#F8FAF9] text-[12.5px] sm:text-[13px] font-medium cursor-pointer"
+            title="Print A4"
           >
             <Printer className="w-3.5 h-3.5" />
-            Print
+            A4 Print
+          </button>
+          <button
+            type="button"
+            onClick={handleWhatsAppShare}
+            disabled={sharing}
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[5px] border border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D] hover:bg-[#DCFCE7] text-[12.5px] sm:text-[13px] font-medium cursor-pointer disabled:opacity-60"
+            title="Share PDF via WhatsApp"
+          >
+            <WhatsAppIcon className="w-3.5 h-3.5" />
+            {sharing ? 'Preparing...' : 'WhatsApp'}
           </button>
           <button
             type="button"
             onClick={handleDownloadPdf}
             disabled={downloading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] bg-[#16A34A] hover:bg-[#15803D] text-[#FFFFFF] text-[12.5px] sm:text-[13px] font-medium cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[5px] bg-[#16A34A] hover:bg-[#15803D] text-[#FFFFFF] text-[12.5px] sm:text-[13px] font-medium cursor-pointer disabled:opacity-60 whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             {downloading ? 'Generating...' : 'Download PDF'}

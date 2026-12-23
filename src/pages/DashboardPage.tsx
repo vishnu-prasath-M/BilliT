@@ -1,11 +1,22 @@
-import React from 'react';
-import { Plus, FileText, ArrowUpRight } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Plus, FileText, ArrowUpRight, Filter } from 'lucide-react';
 import { DashboardData, Invoice, PageKey } from '../types';
 import { formatCurrency, formatDate } from '../utils/format';
 import { StatusBadge } from '../components/StatusBadge';
 
+type SalesPeriod = 'all' | 'week' | 'month' | '6months' | 'year';
+
+const PERIOD_OPTIONS: Array<{ key: SalesPeriod; label: string; shortLabel: string }> = [
+  { key: 'all', label: 'All Time', shortLabel: 'All' },
+  { key: 'week', label: 'Last Week', shortLabel: '7D' },
+  { key: 'month', label: 'Last Month', shortLabel: '1M' },
+  { key: '6months', label: 'Last 6 Months', shortLabel: '6M' },
+  { key: 'year', label: 'Last 1 Year', shortLabel: '1Y' },
+];
+
 interface DashboardPageProps {
   data: DashboardData | null;
+  invoices: Invoice[];
   loading: boolean;
   onNavigate: (page: PageKey) => void;
   onPreviewInvoice: (invoice: Invoice) => void;
@@ -13,16 +24,54 @@ interface DashboardPageProps {
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   data,
+  invoices,
   loading,
   onNavigate,
   onPreviewInvoice,
 }) => {
+  const [salesPeriod, setSalesPeriod] = useState<SalesPeriod>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+
   const summary = data?.summary || {
     totalSales: 0,
     totalInvoices: 0,
     pendingPayments: 0,
     totalCustomers: 0,
   };
+
+  const filteredSales = useMemo(() => {
+    if (salesPeriod === 'all') {
+      return { amount: summary.totalSales, count: summary.totalInvoices };
+    }
+
+    const now = new Date();
+    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+
+    if (salesPeriod === 'week') {
+      cutoff.setDate(cutoff.getDate() - 7);
+    } else if (salesPeriod === 'month') {
+      cutoff.setMonth(cutoff.getMonth() - 1);
+    } else if (salesPeriod === '6months') {
+      cutoff.setMonth(cutoff.getMonth() - 6);
+    } else if (salesPeriod === 'year') {
+      cutoff.setFullYear(cutoff.getFullYear() - 1);
+    }
+
+    let amount = 0;
+    let count = 0;
+    for (const inv of invoices) {
+      const raw = inv.date ? `${inv.date}T00:00:00` : inv.createdAt || '';
+      const d = new Date(raw);
+      if (!Number.isNaN(d.getTime()) && d >= cutoff && d <= endOfToday) {
+        amount += Number(inv.grandTotal) || 0;
+        count += 1;
+      }
+    }
+    return { amount, count };
+  }, [invoices, salesPeriod, summary.totalSales, summary.totalInvoices]);
+
+  const activePeriod = PERIOD_OPTIONS.find((p) => p.key === salesPeriod) || PERIOD_OPTIONS[0];
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -58,13 +107,61 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       {/* Summary KPI Cards (2x2 on mobile, 4-col on desktop) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-[#FFFFFF] border border-[#E5EAE6] rounded-[8px] p-3.5 sm:p-4">
-          <div className="text-[12px] sm:text-[12.5px] font-medium text-[#737D75]">Total Sales</div>
-          <div className="text-[17px] sm:text-[22px] font-bold text-[#202923] mt-1 sm:mt-1.5 tabular-nums truncate">
-            {loading ? '—' : formatCurrency(summary.totalSales)}
+        <div className="relative bg-[#FFFFFF] border border-[#E5EAE6] rounded-[8px] p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] sm:text-[12.5px] font-medium text-[#737D75]">
+              Total Sales
+            </span>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setFilterOpen((prev) => !prev)}
+                onBlur={() => setTimeout(() => setFilterOpen(false), 160)}
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] border text-[11px] font-medium cursor-pointer transition-colors ${
+                  salesPeriod !== 'all'
+                    ? 'bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]'
+                    : 'bg-[#FFFFFF] text-[#737D75] border-[#E5EAE6] hover:text-[#202923] hover:bg-[#F8FAF9]'
+                }`}
+                title="Filter sales by period"
+                aria-label="Filter Total Sales"
+              >
+                <Filter className="w-3 h-3" />
+                <span>{activePeriod.shortLabel}</span>
+              </button>
+
+              {filterOpen && (
+                <div className="absolute right-0 mt-1 w-36 bg-[#FFFFFF] border border-[#E5EAE6] rounded-[6px] py-1 z-20">
+                  {PERIOD_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onMouseDown={() => {
+                        setSalesPeriod(opt.key);
+                        setFilterOpen(false);
+                      }}
+                      className={`w-full text-left px-3 py-1.5 text-[12.5px] cursor-pointer ${
+                        salesPeriod === opt.key
+                          ? 'bg-[#F0FDF4] text-[#16A34A] font-semibold'
+                          : 'text-[#202923] hover:bg-[#F8FAF9]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-          <div className="text-[11.5px] sm:text-[12px] text-[#16A34A] font-medium mt-1">
-            Billed revenue
+
+          <div className="text-[17px] sm:text-[22px] font-bold text-[#202923] mt-1 sm:mt-1.5 tabular-nums truncate">
+            {loading ? '—' : formatCurrency(filteredSales.amount)}
+          </div>
+          <div className="text-[11.5px] sm:text-[12px] text-[#16A34A] font-medium mt-1 truncate">
+            {salesPeriod === 'all'
+              ? 'Billed revenue'
+              : `${activePeriod.label} · ${filteredSales.count} ${
+                  filteredSales.count === 1 ? 'invoice' : 'invoices'
+                }`}
           </div>
         </div>
 

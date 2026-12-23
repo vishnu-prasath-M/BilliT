@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Search, Trash2, Eye, Save, RotateCcw } from 'lucide-react';
+import { Plus, Search, Trash2, Eye, Save, RotateCcw, Printer } from 'lucide-react';
 import {
   CompanySettings,
   Customer,
@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { api } from '../api/client';
 import { calculateDocumentTotals, formatCurrency, round2 } from '../utils/format';
+import { printThermal80mm } from '../utils/thermalPrint';
 import { StatusBadge } from './StatusBadge';
 
 interface DocumentEditorProps {
@@ -314,6 +315,9 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
       setSuccessMsg(`${isInvoice ? 'Invoice' : 'Quotation'} ${docNumber} saved.`);
       setTimeout(() => setSuccessMsg(''), 3500);
       await resetForm();
+      if (isInvoice) {
+        printThermal80mm('invoice', saved as Invoice, settings);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save');
     } finally {
@@ -368,8 +372,8 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
             disabled={saving}
             className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[5px] bg-[#16A34A] hover:bg-[#15803D] text-[#FFFFFF] text-[13.5px] font-medium cursor-pointer disabled:opacity-60"
           >
-            <Save className="w-4 h-4" />
-            {saving ? 'Saving...' : isInvoice ? 'Save Invoice' : 'Save Quotation'}
+            {isInvoice ? <Printer className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+            {saving ? 'Saving...' : isInvoice ? 'Print' : 'Save Quotation'}
           </button>
         </div>
       </div>

@@ -86,6 +86,7 @@ export function App() {
         {currentPage === 'dashboard' && (
           <DashboardPage
             data={dashboard}
+            invoices={invoices}
             loading={loading}
             onNavigate={setCurrentPage}
             onPreviewInvoice={(inv) => setPreviewDoc({ type: 'invoice', document: inv })}
