@@ -26,10 +26,13 @@ const asyncHandler = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
 
 app.get('/api/health', (_req, res) => {
+  const hasDb = Boolean(
+    process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL
+  );
   res.json({
     ok: true,
     service: 'bill-it-api',
-    database: process.env.DATABASE_URL ? 'neon-postgres' : 'local-json',
+    database: hasDb ? 'neon-postgres' : 'local-json',
   });
 });
 

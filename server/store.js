@@ -313,9 +313,26 @@ function writeLocalDb(data) {
 // --- Neon Postgres Store (when DATABASE_URL is set) ---
 let schemaPromise = null;
 
+function getDatabaseUrl() {
+  return (
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.NEON_DATABASE_URL ||
+    ''
+  );
+}
+
 function getSql() {
-  if (!process.env.DATABASE_URL) return null;
-  return neon(process.env.DATABASE_URL);
+  const url = getDatabaseUrl();
+  if (!url) {
+    if (process.env.VERCEL) {
+      throw new Error(
+        'DATABASE_URL is not configured in Vercel Environment Variables. Add DATABASE_URL and redeploy.'
+      );
+    }
+    return null;
+  }
+  return neon(url);
 }
 
 async function ensureNeonSchema(sql) {
