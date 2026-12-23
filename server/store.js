@@ -10,7 +10,7 @@ const DB_PATH = path.join(DATA_DIR, 'db.json');
 
 export const DEFAULT_DB = {
   settings: {
-    companyName: 'Bill iT Solutions Pvt. Ltd.',
+    companyName: 'Bill iT.',
     companyLogo: '/bill-it-logo.svg',
     address: '42, MG Road, Indiranagar, Bengaluru, Karnataka 560038',
     phone: '+91 98450 12345',

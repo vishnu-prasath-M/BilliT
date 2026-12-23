@@ -127,7 +127,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[#E5EAE6] bg-[#F8FAF9] text-[12px] font-semibold text-[#737D75]">
+              <tr className="border-b border-[#E5EAE6] bg-[#F8FAF9] text-[12px] font-semibold text-[#737D75] whitespace-nowrap">
                 <th className="py-2.5 px-4">Product Name</th>
                 <th className="py-2.5 px-4">Code / SKU</th>
                 <th className="py-2.5 px-4 text-right">Price</th>

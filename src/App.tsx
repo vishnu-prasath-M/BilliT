@@ -20,7 +20,7 @@ import { BillingHistoryPage } from './pages/BillingHistoryPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const DEFAULT_SETTINGS: CompanySettings = {
-  companyName: 'Bill iT Solutions Pvt. Ltd.',
+  companyName: 'Bill iT.',
   companyLogo: '/bill-it-logo.svg',
   address: '',
   phone: '',
