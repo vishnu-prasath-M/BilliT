@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Printer, Download, X, Receipt } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -362,6 +362,14 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
   const [downloading, setDownloading] = useState(false);
   const [sharing, setSharing] = useState(false);
 
+  useEffect(() => {
+    const prevOverflow = window.document.body.style.overflow;
+    window.document.body.style.overflow = 'hidden';
+    return () => {
+      window.document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
   const isInvoice = type === 'invoice';
   const docNumber = isInvoice
     ? (document as Invoice).invoiceNumber
@@ -463,9 +471,9 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#202923]/40 flex flex-col items-center overflow-y-auto p-3 sm:p-6 print-only-container">
+    <div className="fixed inset-0 z-50 bg-[#202923]/40 overflow-y-auto overscroll-contain p-3 sm:p-6 print-only-container">
       {/* Action Toolbar */}
-      <div className="no-print w-full max-w-[794px] bg-[#FFFFFF] border border-[#E5EAE6] rounded-[8px] px-3.5 sm:px-4 py-2.5 sm:py-3 mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="no-print w-full max-w-[794px] mx-auto bg-[#FFFFFF] border border-[#E5EAE6] rounded-[8px] px-3.5 sm:px-4 py-2.5 sm:py-3 mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="min-w-0">
           <div className="text-[13.5px] sm:text-[14px] font-semibold text-[#202923] truncate">
             {isInvoice ? 'Invoice Preview' : 'Quotation Preview'}
@@ -522,7 +530,7 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
       </div>
 
       {/* Responsive Visible Preview Sheet */}
-      <div className="w-full max-w-[794px] bg-[#FFFFFF] border border-[#E5EAE6] rounded-[6px] overflow-hidden print-only-container">
+      <div className="w-full max-w-[794px] mx-auto mb-6 bg-[#FFFFFF] border border-[#E5EAE6] rounded-[6px] print-only-container">
         <SheetContent type={type} document={document} settings={settings} />
       </div>
 
