@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Search, Trash2, Eye, Save, RotateCcw, Printer } from 'lucide-react';
+import { Plus, Search, Trash2, Eye, Save, RotateCcw, Printer, AlertTriangle, X } from 'lucide-react';
 import {
   CompanySettings,
   Customer,
@@ -65,6 +65,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [stockAlert, setStockAlert] = useState<{ title: string; message: string } | null>(null);
 
   const loadNextNumber = async () => {
     if (isInvoice) {
@@ -138,6 +139,28 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   };
 
   const addProductItem = (product: Product) => {
+    const available = Number(product.stock) || 0;
+    if (isInvoice && available <= 0) {
+      setProductSearch('');
+      setShowProductList(false);
+      setStockAlert({
+        title: 'No Stock Available',
+        message: `"${product.name}" is currently Sold Out (0 in stock). Please add stock in Products before generating a bill.`,
+      });
+      return;
+    }
+
+    const existingItem = items.find((i) => i.productId === product.id);
+    if (isInvoice && existingItem && existingItem.quantity + 1 > available) {
+      setProductSearch('');
+      setShowProductList(false);
+      setStockAlert({
+        title: 'Insufficient Stock',
+        message: `Only ${available} unit(s) of "${product.name}" available in stock.`,
+      });
+      return;
+    }
+
     setItems((prev) => {
       const existingIdx = prev.findIndex((i) => i.productId === product.id);
       if (existingIdx !== -1) {
@@ -188,7 +211,22 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
     setItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
-        const next = { ...item, ...patch };
+        let nextPatch = { ...patch };
+        if (isInvoice && item.productId && patch.quantity !== undefined) {
+          const prod = products.find((p) => p.id === item.productId);
+          const available = Number(prod?.stock) || 0;
+          if (patch.quantity > available) {
+            setStockAlert({
+              title: 'Insufficient Stock',
+              message:
+                available <= 0
+                  ? `"${item.name}" is Sold Out (0 in stock).`
+                  : `Only ${available} unit(s) of "${item.name}" available in stock.`,
+            });
+            nextPatch.quantity = Math.max(0, available);
+          }
+        }
+        const next = { ...item, ...nextPatch };
         next.lineTotal = round2((Number(next.quantity) || 0) * (Number(next.unitPrice) || 0));
         return next;
       })
@@ -266,6 +304,29 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
       return;
     }
 
+    if (isInvoice) {
+      for (const item of items) {
+        if (item.productId) {
+          const prod = products.find((p) => p.id === item.productId);
+          const available = Number(prod?.stock) || 0;
+          if (available <= 0) {
+            setStockAlert({
+              title: 'No Stock Available',
+              message: `"${item.name}" is Sold Out (0 in stock). Please remove it or add stock first.`,
+            });
+            return;
+          }
+          if (item.quantity > available) {
+            setStockAlert({
+              title: 'Insufficient Stock',
+              message: `Only ${available} unit(s) of "${item.name}" available in stock.`,
+            });
+            return;
+          }
+        }
+      }
+    }
+
     setSaving(true);
     try {
       let saved: Invoice | Quotation;
@@ -319,7 +380,12 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         printThermal80mm('invoice', saved as Invoice, settings);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save');
+      const msg = err instanceof Error ? err.message : 'Failed to save';
+      if (msg.toLowerCase().includes('stock') || msg.toLowerCase().includes('sold out')) {
+        setStockAlert({ title: 'No Stock Available', message: msg });
+      } else {
+        setError(msg);
+      }
     } finally {
       setSaving(false);
     }
@@ -561,8 +627,17 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
                         <div className="text-[13px] font-medium text-[#202923] truncate">
                           {p.name}
                         </div>
-                        <div className="text-[11.5px] text-[#737D75]">
-                          {p.sku || 'No SKU'} &middot; GST {p.gstRate || 0}% &middot; Stock: {p.stock ?? 0}
+                        <div className="text-[11.5px] text-[#737D75] flex items-center gap-1.5 flex-wrap">
+                          <span>{p.sku || 'No SKU'} &middot; GST {p.gstRate || 0}%</span>
+                          {(Number(p.stock) || 0) <= 0 ? (
+                            <span className="px-1.5 py-0.2 rounded-[4px] bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA] text-[10.5px] font-semibold">
+                              Sold Out
+                            </span>
+                          ) : (
+                            <span className="text-[#15803D] font-medium">
+                              Stock: {p.stock}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <span className="text-[13px] font-semibold text-[#16A34A] tabular-nums shrink-0">
@@ -968,6 +1043,50 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
           )}
         </div>
       </div>
+
+      {/* No Stock / Insufficient Stock Modal */}
+      {stockAlert && (
+        <div
+          className="fixed inset-0 z-50 bg-[#202923]/30 flex items-center justify-center p-4"
+          onClick={() => setStockAlert(null)}
+        >
+          <div
+            className="w-full max-w-sm bg-[#FFFFFF] border border-[#E5EAE6] rounded-[8px] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="px-5 py-3.5 border-b border-[#E5EAE6] flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-[6px] bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] flex items-center justify-center">
+                  <AlertTriangle className="w-4 h-4" />
+                </span>
+                <h2 className="text-[15px] font-semibold text-[#202923]">{stockAlert.title}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStockAlert(null)}
+                className="p-1 rounded-[5px] text-[#737D75] hover:text-[#202923] cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="px-5 py-4">
+              <p className="text-[13.5px] text-[#737D75] leading-relaxed">{stockAlert.message}</p>
+            </div>
+            <div className="px-5 py-3 bg-[#F8FAF9] border-t border-[#E5EAE6] flex justify-end">
+              <button
+                type="button"
+                onClick={() => setStockAlert(null)}
+                className="px-4 py-1.5 rounded-[5px] bg-[#16A34A] hover:bg-[#15803D] text-[#FFFFFF] text-[13px] font-medium cursor-pointer"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

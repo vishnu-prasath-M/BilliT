@@ -60,7 +60,7 @@ const SheetContent: React.FC<SheetContentProps> = ({
             <img
               src={settings.companyLogo || '/company-logo.svg'}
               alt={settings.companyName || 'Company Logo'}
-              style={{ height: '64px', width: 'auto', maxWidth: '180px', objectFit: 'contain' }}
+              style={{ height: '96px', width: 'auto', maxWidth: '240px', objectFit: 'contain' }}
             />
             <div style={{ fontSize: '15.5px', fontWeight: 700, color: '#202923', marginTop: '8px' }}>
               {settings.companyName}

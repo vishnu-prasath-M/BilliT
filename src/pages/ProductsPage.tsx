@@ -294,7 +294,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                                   : 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
                               }`}
                             >
-                              {qty}
+                              {qty <= 0 ? '0 · Sold Out' : qty <= 5 ? `${qty} · Low` : qty}
                             </span>
                           </td>
                           <td className="py-2.5 px-4 text-right whitespace-nowrap">

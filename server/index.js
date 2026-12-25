@@ -22,7 +22,7 @@ function computePaymentStatus(grandTotal, amountPaid) {
   return 'Unpaid';
 }
 
-async function deductStockForPaidInvoice(invoice) {
+async function deductStockForInvoice(invoice) {
   if (!Array.isArray(invoice.items)) return;
   for (const item of invoice.items) {
     const qty = Number(item.quantity) || 0;
@@ -30,7 +30,7 @@ async function deductStockForPaidInvoice(invoice) {
       await store.adjustStock(
         item.productId,
         -qty,
-        `Invoice Paid (${invoice.invoiceNumber})`,
+        `Bill Generated (${invoice.invoiceNumber})`,
         invoice.date
       );
     }
@@ -293,11 +293,34 @@ app.post(
   '/api/invoices',
   asyncHandler(async (req, res) => {
     const data = req.body;
-    const [settings, invoices, customers] = await Promise.all([
+    const [settings, invoices, customers, products] = await Promise.all([
       store.getSettings(),
       store.getInvoices(),
       store.getCustomers(),
+      store.getProducts(),
     ]);
+
+    const items = Array.isArray(data.items) ? data.items : [];
+    for (const item of items) {
+      if (item.productId) {
+        const prod = products.find((p) => p.id === item.productId);
+        if (prod) {
+          const available = Number(prod.stock) || 0;
+          const requested = Number(item.quantity) || 0;
+          if (available <= 0) {
+            return res.status(400).json({
+              error: `${prod.name} is out of stock (Sold Out). Please add stock before billing.`,
+            });
+          }
+          if (requested > available) {
+            return res.status(400).json({
+              error: `Only ${available} unit(s) of ${prod.name} available in stock.`,
+            });
+          }
+        }
+      }
+    }
+
     const prefix = settings.invoicePrefix || 'INV';
     const invoiceNumber = data.invoiceNumber || getNextNumber(invoices, 'invoiceNumber', prefix);
     const grandTotal = Number(data.grandTotal) || 0;
@@ -326,7 +349,6 @@ app.post(
       }
     }
 
-    const shouldDeduct = paymentStatus === 'Paid';
     const invoice = {
       id: generateId('inv'),
       invoiceNumber,
@@ -336,7 +358,7 @@ app.post(
       customerPhone: String(data.customerPhone || '').trim(),
       customerAddress: String(data.customerAddress || '').trim(),
       customerGstin: String(data.customerGstin || '').trim().toUpperCase(),
-      items: Array.isArray(data.items) ? data.items : [],
+      items,
       applyGst: Boolean(data.applyGst),
       discountType: data.discountType === 'percent' ? 'percent' : 'amount',
       discountValue: Number(data.discountValue) || 0,
@@ -347,15 +369,13 @@ app.post(
       amountPaid,
       balanceDue,
       paymentStatus,
-      stockDeducted: shouldDeduct,
+      stockDeducted: true,
       notes: String(data.notes || ''),
       createdAt: new Date().toISOString(),
     };
 
     const created = await store.createInvoice(invoice);
-    if (shouldDeduct) {
-      await deductStockForPaidInvoice(created);
-    }
+    await deductStockForInvoice(created);
     res.status(201).json(created);
   })
 );
@@ -384,7 +404,7 @@ app.put(
       stockDeducted: existing.stockDeducted || willDeductNow,
     });
     if (willDeductNow && updated) {
-      await deductStockForPaidInvoice(updated);
+      await deductStockForInvoice(updated);
     }
     res.json(updated);
   })

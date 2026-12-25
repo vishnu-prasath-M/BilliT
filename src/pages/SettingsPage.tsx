@@ -58,11 +58,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onUpdated 
           <h2 className="text-[15px] font-semibold text-[#202923]">Company Information</h2>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-3 border-b border-[#E5EAE6]">
-            <div className="h-20 px-4 rounded-[6px] border border-[#E5EAE6] bg-[#F8FAF9] flex items-center justify-center shrink-0">
+            <div className="h-28 px-4 rounded-[6px] border border-[#E5EAE6] bg-[#F8FAF9] flex items-center justify-center shrink-0">
               <img
                 src={form.companyLogo || '/company-logo.svg'}
                 alt="Company Logo"
-                className="h-16 w-auto max-w-[180px] object-contain"
+                className="h-24 w-auto max-w-[240px] object-contain"
               />
             </div>
             <div className="space-y-1.5">
