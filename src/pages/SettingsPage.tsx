@@ -57,12 +57,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onUpdated 
         <div className="bg-[#FFFFFF] border border-[#E5EAE6] rounded-[8px] p-5 space-y-4">
           <h2 className="text-[15px] font-semibold text-[#202923]">Company Information</h2>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-2 border-b border-[#E5EAE6]">
-            <div className="h-14 px-4 rounded-[6px] border border-[#E5EAE6] bg-[#F8FAF9] flex items-center justify-center shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-3 border-b border-[#E5EAE6]">
+            <div className="h-20 px-4 rounded-[6px] border border-[#E5EAE6] bg-[#F8FAF9] flex items-center justify-center shrink-0">
               <img
-                src={form.companyLogo || '/bill-it-logo.svg'}
+                src={form.companyLogo || '/company-logo.svg'}
                 alt="Company Logo"
-                className="h-9 w-auto object-contain"
+                className="h-16 w-auto max-w-[180px] object-contain"
               />
             </div>
             <div className="space-y-1.5">
@@ -78,14 +78,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onUpdated 
                     className="hidden"
                   />
                 </label>
-                {form.companyLogo !== '/bill-it-logo.svg' && (
+                {form.companyLogo !== '/company-logo.svg' && (
                   <button
                     type="button"
-                    onClick={() => setForm((prev) => ({ ...prev, companyLogo: '/bill-it-logo.svg' }))}
+                    onClick={() => setForm((prev) => ({ ...prev, companyLogo: '/company-logo.svg' }))}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[5px] border border-[#E5EAE6] text-[12.5px] text-[#737D75] hover:text-[#202923] cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    Use Bill iT Logo
+                    Reset Default Logo
                   </button>
                 )}
               </div>

@@ -4,6 +4,7 @@ import { Invoice, PaymentStatus } from '../types';
 import { api } from '../api/client';
 import { formatCurrency, formatDate } from '../utils/format';
 import { StatusBadge } from '../components/StatusBadge';
+import { ConfirmModal } from '../components/ConfirmModal';
 
 interface BillingHistoryPageProps {
   invoices: Invoice[];
@@ -23,6 +24,8 @@ export const BillingHistoryPage: React.FC<BillingHistoryPageProps> = ({
   const [paymentModal, setPaymentModal] = useState<Invoice | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [updatingPayment, setUpdatingPayment] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Invoice | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -60,10 +63,16 @@ export const BillingHistoryPage: React.FC<BillingHistoryPageProps> = ({
     }
   };
 
-  const handleDelete = async (inv: Invoice) => {
-    if (!window.confirm(`Delete invoice ${inv.invoiceNumber}?`)) return;
-    await api.deleteInvoice(inv.id);
-    await onRefresh();
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.deleteInvoice(deleteTarget.id);
+      await onRefresh();
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -176,7 +185,7 @@ export const BillingHistoryPage: React.FC<BillingHistoryPageProps> = ({
                         )}
                         <button
                           type="button"
-                          onClick={() => handleDelete(inv)}
+                          onClick={() => setDeleteTarget(inv)}
                           className="p-1.5 rounded-[5px] text-[#737D75] hover:text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
                           title="Delete Invoice"
                         >
@@ -250,6 +259,15 @@ export const BillingHistoryPage: React.FC<BillingHistoryPageProps> = ({
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Invoice"
+        message={`Are you sure you want to delete invoice ${deleteTarget?.invoiceNumber || ''}? This action cannot be undone.`}
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

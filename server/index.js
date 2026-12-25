@@ -22,6 +22,21 @@ function computePaymentStatus(grandTotal, amountPaid) {
   return 'Unpaid';
 }
 
+async function deductStockForPaidInvoice(invoice) {
+  if (!Array.isArray(invoice.items)) return;
+  for (const item of invoice.items) {
+    const qty = Number(item.quantity) || 0;
+    if (item.productId && qty > 0) {
+      await store.adjustStock(
+        item.productId,
+        -qty,
+        `Invoice Paid (${invoice.invoiceNumber})`,
+        invoice.date
+      );
+    }
+  }
+}
+
 const asyncHandler = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -102,7 +117,7 @@ app.get(
 app.post(
   '/api/products',
   asyncHandler(async (req, res) => {
-    const { name, sku, price, gstRate } = req.body;
+    const { name, sku, price, gstRate, stock } = req.body;
     if (!name || price === undefined) {
       return res.status(400).json({ error: 'Product name and price are required.' });
     }
@@ -112,16 +127,21 @@ app.post(
       sku: String(sku || '').trim(),
       price: Number(price) || 0,
       gstRate: gstRate === '' || gstRate === null || gstRate === undefined ? 0 : Number(gstRate),
+      stock: Number(stock) || 0,
       createdAt: new Date().toISOString(),
     };
-    res.status(201).json(await store.createProduct(product));
+    const created = await store.createProduct(product);
+    if (created.stock > 0) {
+      await store.adjustStock(created.id, 0, 'Opening Stock');
+    }
+    res.status(201).json(created);
   })
 );
 
 app.put(
   '/api/products/:id',
   asyncHandler(async (req, res) => {
-    const { name, sku, price, gstRate } = req.body;
+    const { name, sku, price, gstRate, stock } = req.body;
     const patch = {};
     if (name !== undefined) patch.name = String(name).trim();
     if (sku !== undefined) patch.sku = String(sku).trim();
@@ -129,9 +149,38 @@ app.put(
     if (gstRate !== undefined) {
       patch.gstRate = gstRate === '' || gstRate === null ? 0 : Number(gstRate);
     }
+    if (stock !== undefined) patch.stock = Number(stock) || 0;
     const updated = await store.updateProduct(req.params.id, patch);
     if (!updated) return res.status(404).json({ error: 'Product not found.' });
     res.json(updated);
+  })
+);
+
+// Stocks & Daily Stock Check
+app.get(
+  '/api/stocks/logs',
+  asyncHandler(async (req, res) => {
+    const date = typeof req.query.date === 'string' && req.query.date ? req.query.date : undefined;
+    res.json(await store.getStockLogs(date));
+  })
+);
+
+app.post(
+  '/api/stocks/add',
+  asyncHandler(async (req, res) => {
+    const { productId, quantity, date, reason } = req.body;
+    const qty = Number(quantity);
+    if (!productId || !Number.isFinite(qty) || qty === 0) {
+      return res.status(400).json({ error: 'Product and a non-zero quantity are required.' });
+    }
+    const result = await store.adjustStock(
+      productId,
+      qty,
+      String(reason || 'Daily Stock Add').trim(),
+      date || new Date().toISOString().slice(0, 10)
+    );
+    if (!result) return res.status(404).json({ error: 'Product not found.' });
+    res.status(201).json(result);
   })
 );
 
@@ -277,6 +326,7 @@ app.post(
       }
     }
 
+    const shouldDeduct = paymentStatus === 'Paid';
     const invoice = {
       id: generateId('inv'),
       invoiceNumber,
@@ -297,11 +347,16 @@ app.post(
       amountPaid,
       balanceDue,
       paymentStatus,
+      stockDeducted: shouldDeduct,
       notes: String(data.notes || ''),
       createdAt: new Date().toISOString(),
     };
 
-    res.status(201).json(await store.createInvoice(invoice));
+    const created = await store.createInvoice(invoice);
+    if (shouldDeduct) {
+      await deductStockForPaidInvoice(created);
+    }
+    res.status(201).json(created);
   })
 );
 
@@ -319,13 +374,18 @@ app.put(
     const balanceDue = Math.max(0, Number((grandTotal - amountPaid).toFixed(2)));
     const paymentStatus = computePaymentStatus(grandTotal, amountPaid);
 
+    const willDeductNow = paymentStatus === 'Paid' && !existing.stockDeducted;
     const updated = await store.updateInvoice(req.params.id, {
       ...data,
       grandTotal,
       amountPaid,
       balanceDue,
       paymentStatus,
+      stockDeducted: existing.stockDeducted || willDeductNow,
     });
+    if (willDeductNow && updated) {
+      await deductStockForPaidInvoice(updated);
+    }
     res.json(updated);
   })
 );

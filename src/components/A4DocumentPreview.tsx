@@ -58,9 +58,9 @@ const SheetContent: React.FC<SheetContentProps> = ({
         >
           <div className="space-y-1.5">
             <img
-              src={settings.companyLogo || '/bill-it-logo.svg'}
-              alt={settings.companyName || 'Bill iT'}
-              style={{ height: '36px', width: 'auto', objectFit: 'contain' }}
+              src={settings.companyLogo || '/company-logo.svg'}
+              alt={settings.companyName || 'Company Logo'}
+              style={{ height: '64px', width: 'auto', maxWidth: '180px', objectFit: 'contain' }}
             />
             <div style={{ fontSize: '15.5px', fontWeight: 700, color: '#202923', marginTop: '8px' }}>
               {settings.companyName}

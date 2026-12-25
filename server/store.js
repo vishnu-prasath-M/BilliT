@@ -11,7 +11,7 @@ const DB_PATH = path.join(DATA_DIR, 'db.json');
 export const DEFAULT_DB = {
   settings: {
     companyName: 'Bill iT.',
-    companyLogo: '/bill-it-logo.svg',
+    companyLogo: '/company-logo.svg',
     address: '42, MG Road, Indiranagar, Bengaluru, Karnataka 560038',
     phone: '+91 98450 12345',
     email: 'accounts@billit.in',
@@ -361,6 +361,21 @@ async function ensureNeonSchema(sql) {
           sku TEXT NOT NULL DEFAULT '',
           price NUMERIC NOT NULL DEFAULT 0,
           gst_rate NUMERIC NOT NULL DEFAULT 0,
+          stock NUMERIC NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        )
+      `;
+      await sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS stock NUMERIC NOT NULL DEFAULT 0`;
+      await sql`
+        CREATE TABLE IF NOT EXISTS stock_logs (
+          id TEXT PRIMARY KEY,
+          product_id TEXT NOT NULL,
+          product_name TEXT NOT NULL,
+          change_qty NUMERIC NOT NULL,
+          previous_stock NUMERIC NOT NULL,
+          new_stock NUMERIC NOT NULL,
+          reason TEXT NOT NULL,
+          date TEXT NOT NULL,
           created_at TEXT NOT NULL
         )
       `;
@@ -395,10 +410,12 @@ async function ensureNeonSchema(sql) {
           amount_paid NUMERIC NOT NULL DEFAULT 0,
           balance_due NUMERIC NOT NULL DEFAULT 0,
           payment_status TEXT NOT NULL DEFAULT 'Unpaid',
+          stock_deducted BOOLEAN NOT NULL DEFAULT FALSE,
           notes TEXT NOT NULL DEFAULT '',
           created_at TEXT NOT NULL
         )
       `;
+      await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN NOT NULL DEFAULT FALSE`;
       await sql`
         CREATE TABLE IF NOT EXISTS quotations (
           id TEXT PRIMARY KEY,
@@ -519,6 +536,7 @@ function mapProduct(row) {
     sku: row.sku,
     price: Number(row.price),
     gstRate: Number(row.gst_rate),
+    stock: Number(row.stock) || 0,
     createdAt: row.created_at,
   };
 }
@@ -555,7 +573,22 @@ function mapInvoice(row) {
     amountPaid: Number(row.amount_paid),
     balanceDue: Number(row.balance_due),
     paymentStatus: row.payment_status,
+    stockDeducted: Boolean(row.stock_deducted),
     notes: row.notes,
+    createdAt: row.created_at,
+  };
+}
+
+function mapStockLog(row) {
+  return {
+    id: row.id,
+    productId: row.product_id,
+    productName: row.product_name,
+    changeQty: Number(row.change_qty),
+    previousStock: Number(row.previous_stock),
+    newStock: Number(row.new_stock),
+    reason: row.reason,
+    date: row.date,
     createdAt: row.created_at,
   };
 }
@@ -643,8 +676,8 @@ export const store = {
     }
     await ensureNeonSchema(sql);
     await sql`
-      INSERT INTO products (id, name, sku, price, gst_rate, created_at)
-      VALUES (${product.id}, ${product.name}, ${product.sku}, ${product.price}, ${product.gstRate}, ${product.createdAt})
+      INSERT INTO products (id, name, sku, price, gst_rate, stock, created_at)
+      VALUES (${product.id}, ${product.name}, ${product.sku}, ${product.price}, ${product.gstRate}, ${Number(product.stock) || 0}, ${product.createdAt})
     `;
     return product;
   },
@@ -664,10 +697,79 @@ export const store = {
     if (rows.length === 0) return null;
     const next = { ...mapProduct(rows[0]), ...patch };
     await sql`
-      UPDATE products SET name = ${next.name}, sku = ${next.sku}, price = ${next.price}, gst_rate = ${next.gstRate}
+      UPDATE products SET name = ${next.name}, sku = ${next.sku}, price = ${next.price}, gst_rate = ${next.gstRate}, stock = ${Number(next.stock) || 0}
       WHERE id = ${id}
     `;
     return next;
+  },
+
+  async getStockLogs(date) {
+    const sql = getSql();
+    if (!sql) {
+      const logs = readLocalDb().stockLogs || [];
+      return date ? logs.filter((l) => l.date === date) : logs;
+    }
+    await ensureNeonSchema(sql);
+    const rows = date
+      ? await sql`SELECT * FROM stock_logs WHERE date = ${date} ORDER BY created_at DESC`
+      : await sql`SELECT * FROM stock_logs ORDER BY created_at DESC LIMIT 200`;
+    return rows.map(mapStockLog);
+  },
+
+  async adjustStock(productId, delta, reason, date) {
+    const change = Number(delta) || 0;
+    const logDate = date || new Date().toISOString().slice(0, 10);
+    const now = new Date().toISOString();
+    const sql = getSql();
+
+    if (!sql) {
+      const db = readLocalDb();
+      const idx = db.products.findIndex((p) => p.id === productId);
+      if (idx === -1) return null;
+      const prev = Number(db.products[idx].stock) || 0;
+      const nextStock = Math.max(0, Number((prev + change).toFixed(2)));
+      db.products[idx].stock = nextStock;
+      db.stockLogs = db.stockLogs || [];
+      const log = {
+        id: generateId('stk'),
+        productId,
+        productName: db.products[idx].name,
+        changeQty: change,
+        previousStock: prev,
+        newStock: nextStock,
+        reason,
+        date: logDate,
+        createdAt: now,
+      };
+      db.stockLogs.unshift(log);
+      writeLocalDb(db);
+      return { product: db.products[idx], log };
+    }
+
+    await ensureNeonSchema(sql);
+    const rows = await sql`SELECT * FROM products WHERE id = ${productId}`;
+    if (rows.length === 0) return null;
+    const product = mapProduct(rows[0]);
+    const prev = Number(product.stock) || 0;
+    const nextStock = Math.max(0, Number((prev + change).toFixed(2)));
+
+    await sql`UPDATE products SET stock = ${nextStock} WHERE id = ${productId}`;
+    const log = {
+      id: generateId('stk'),
+      productId,
+      productName: product.name,
+      changeQty: change,
+      previousStock: prev,
+      newStock: nextStock,
+      reason,
+      date: logDate,
+      createdAt: now,
+    };
+    await sql`
+      INSERT INTO stock_logs (id, product_id, product_name, change_qty, previous_stock, new_stock, reason, date, created_at)
+      VALUES (${log.id}, ${log.productId}, ${log.productName}, ${log.changeQty}, ${log.previousStock}, ${log.newStock}, ${log.reason}, ${log.date}, ${log.createdAt})
+    `;
+    return { product: { ...product, stock: nextStock }, log };
   },
 
   async deleteProduct(id) {
@@ -787,7 +889,7 @@ export const store = {
         id, invoice_number, date, customer_id, customer_name, customer_phone,
         customer_address, customer_gstin, items, apply_gst, discount_type, discount_value,
         subtotal, discount_amount, gst_amount, grand_total, amount_paid, balance_due,
-        payment_status, notes, created_at
+        payment_status, stock_deducted, notes, created_at
       ) VALUES (
         ${invoice.id}, ${invoice.invoiceNumber}, ${invoice.date}, ${invoice.customerId},
         ${invoice.customerName}, ${invoice.customerPhone}, ${invoice.customerAddress},
@@ -795,7 +897,7 @@ export const store = {
         ${invoice.discountType}, ${invoice.discountValue}, ${invoice.subtotal},
         ${invoice.discountAmount}, ${invoice.gstAmount}, ${invoice.grandTotal},
         ${invoice.amountPaid}, ${invoice.balanceDue}, ${invoice.paymentStatus},
-        ${invoice.notes}, ${invoice.createdAt}
+        ${Boolean(invoice.stockDeducted)}, ${invoice.notes}, ${invoice.createdAt}
       )
     `;
     return invoice;
@@ -835,6 +937,7 @@ export const store = {
         amount_paid = ${next.amountPaid},
         balance_due = ${next.balanceDue},
         payment_status = ${next.paymentStatus},
+        stock_deducted = ${Boolean(next.stockDeducted)},
         notes = ${next.notes}
       WHERE id = ${id}
     `;

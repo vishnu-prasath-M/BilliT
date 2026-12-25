@@ -27,7 +27,20 @@ export interface Product {
   sku: string;
   price: number;
   gstRate: number;
+  stock: number;
   createdAt?: string;
+}
+
+export interface StockLog {
+  id: string;
+  productId: string;
+  productName: string;
+  changeQty: number;
+  previousStock: number;
+  newStock: number;
+  reason: string;
+  date: string;
+  createdAt: string;
 }
 
 export interface Customer {
@@ -73,6 +86,7 @@ export interface Invoice {
   amountPaid: number;
   balanceDue: number;
   paymentStatus: PaymentStatus;
+  stockDeducted?: boolean;
   notes: string;
   createdAt?: string;
 }

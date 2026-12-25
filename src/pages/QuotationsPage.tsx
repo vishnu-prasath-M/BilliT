@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { formatCurrency, formatDate } from '../utils/format';
 import { StatusBadge } from '../components/StatusBadge';
 import { DocumentEditor } from '../components/DocumentEditor';
+import { ConfirmModal } from '../components/ConfirmModal';
 
 interface QuotationsPageProps {
   quotations: Quotation[];
@@ -28,6 +29,8 @@ export const QuotationsPage: React.FC<QuotationsPageProps> = ({
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState('');
   const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Quotation | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -50,10 +53,16 @@ export const QuotationsPage: React.FC<QuotationsPageProps> = ({
     }
   };
 
-  const handleDelete = async (quotation: Quotation) => {
-    if (!window.confirm(`Delete quotation ${quotation.quotationNumber}?`)) return;
-    await api.deleteQuotation(quotation.id);
-    await onRefresh();
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.deleteQuotation(deleteTarget.id);
+      await onRefresh();
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   if (creating) {
@@ -171,7 +180,7 @@ export const QuotationsPage: React.FC<QuotationsPageProps> = ({
                         )}
                         <button
                           type="button"
-                          onClick={() => handleDelete(q)}
+                          onClick={() => setDeleteTarget(q)}
                           className="p-1.5 rounded-[5px] text-[#737D75] hover:text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
                           title="Delete Quotation"
                         >
@@ -186,6 +195,15 @@ export const QuotationsPage: React.FC<QuotationsPageProps> = ({
           </table>
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Quotation"
+        message={`Are you sure you want to delete quotation ${deleteTarget?.quotationNumber || ''}? This action cannot be undone.`}
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

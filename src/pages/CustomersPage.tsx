@@ -4,6 +4,7 @@ import { Customer, Invoice } from '../types';
 import { api } from '../api/client';
 import { formatCurrency, formatDate } from '../utils/format';
 import { StatusBadge } from '../components/StatusBadge';
+import { ConfirmModal } from '../components/ConfirmModal';
 
 interface CustomersPageProps {
   customers: Customer[];
@@ -30,6 +31,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
   const [historyCustomer, setHistoryCustomer] = useState<Customer | null>(null);
   const [historyInvoices, setHistoryInvoices] = useState<Invoice[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -102,10 +105,16 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
     }
   };
 
-  const handleDelete = async (customer: Customer) => {
-    if (!window.confirm(`Delete customer "${customer.name}"?`)) return;
-    await api.deleteCustomer(customer.id);
-    await onRefresh();
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.deleteCustomer(deleteTarget.id);
+      await onRefresh();
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -195,7 +204,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDelete(customer)}
+                          onClick={() => setDeleteTarget(customer)}
                           className="p-1.5 rounded-[5px] text-[#737D75] hover:text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
                           title="Delete Customer"
                         >
@@ -377,6 +386,15 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Customer"
+        message={`Are you sure you want to delete "${deleteTarget?.name || ''}"? This action cannot be undone.`}
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import { CompanySettings, Customer, DashboardData, Invoice, Product, Quotation } from '../types';
+import { CompanySettings, Customer, DashboardData, Invoice, Product, Quotation, StockLog } from '../types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -26,6 +26,14 @@ export const api = {
     request<Product>(`/api/products/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteProduct: (id: string) =>
     request<{ deleted: boolean }>(`/api/products/${id}`, { method: 'DELETE' }),
+
+  getStockLogs: (date?: string) =>
+    request<StockLog[]>(date ? `/api/stocks/logs?date=${encodeURIComponent(date)}` : '/api/stocks/logs'),
+  addDailyStock: (data: { productId: string; quantity: number; date?: string; reason?: string }) =>
+    request<{ product: Product; log: StockLog }>('/api/stocks/add', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
 
   getCustomers: () => request<Customer[]>('/api/customers'),
   createCustomer: (data: Omit<Customer, 'id' | 'createdAt'>) =>

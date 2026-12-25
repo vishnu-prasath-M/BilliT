@@ -562,7 +562,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
                           {p.name}
                         </div>
                         <div className="text-[11.5px] text-[#737D75]">
-                          {p.sku || 'No SKU'} &middot; GST {p.gstRate || 0}%
+                          {p.sku || 'No SKU'} &middot; GST {p.gstRate || 0}% &middot; Stock: {p.stock ?? 0}
                         </div>
                       </div>
                       <span className="text-[13px] font-semibold text-[#16A34A] tabular-nums shrink-0">

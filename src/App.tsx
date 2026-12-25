@@ -21,7 +21,7 @@ import { SettingsPage } from './pages/SettingsPage';
 
 const DEFAULT_SETTINGS: CompanySettings = {
   companyName: 'Bill iT.',
-  companyLogo: '/bill-it-logo.svg',
+  companyLogo: '/company-logo.svg',
   address: '',
   phone: '',
   email: '',
